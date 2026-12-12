@@ -1,0 +1,1185 @@
+⚠️ **先看这个再往下** — 高铁抢票今天截止：**长白山西→哈尔滨（12.26 12:53）今天12月12日 10:00 开售**，沈阳→长白山（12.24）早两天，也要立刻查是否已买。两张票都是强锁节点，没买之前行程可能垮掉。
+
+---
+
+下面是完整页面代码，另外还有两个部署文件。把这三个文件放进 GitHub 仓库根目录，Cloudflare Workers 收到 push 就自动上线。
+
+**仓库文件结构：**
+```
+├── index.html
+├── worker.js
+└── wrangler.toml
+```
+
+---
+
+### `wrangler.toml`
+
+```toml
+name = "xq-cherishtravel-plan-page"
+main = "worker.js"
+compatibility_date = "2024-09-02"
+```
+
+---
+
+### `worker.js`
+
+```js
+import html from './index.html'
+export default {
+  fetch() {
+    return new Response(html, {
+      headers: { 'content-type': 'text/html;charset=utf-8' }
+    })
+  }
+}
+```
+
+---
+
+### `index.html`
+
+```html
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<meta name="theme-color" content="#faf8f4" id="tmeta">
+<title>俺们去哪玩 🏔️ 东北7日</title>
+<style>
+:root {
+  --bg:#faf8f4;--sur:#ffffff;--sur2:#f4f1eb;--bdr:#e6e0d4;
+  --tx:#1c1a16;--muted:#7a7268;--accent:#c2651a;--acl:#fdf0e6;
+  --d1:#d4722a;--d2:#3a7fc1;--d3:#2e9e5a;--fly:#7c5cbf;
+  --r-sm:8px;--r-md:14px;--r-lg:20px;
+  --sh:0 1px 4px rgba(0,0,0,.07),0 0 0 1px rgba(0,0,0,.04);
+  --sh2:0 4px 20px rgba(0,0,0,.10),0 0 0 1px rgba(0,0,0,.04);
+}
+[data-t="night"]{
+  --bg:#0d1017;--sur:#161b25;--sur2:#1e2535;--bdr:#2a3148;
+  --tx:#e4e1db;--muted:#7988a8;--accent:#e07d3a;--acl:#261a0f;
+  --sh:0 1px 4px rgba(0,0,0,.35),0 0 0 1px rgba(255,255,255,.04);
+  --sh2:0 4px 20px rgba(0,0,0,.5),0 0 0 1px rgba(255,255,255,.04);
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:-apple-system,'PingFang SC','Helvetica Neue',sans-serif;
+  background:var(--bg);color:var(--tx);font-size:15px;line-height:1.65;
+  transition:background .4s,color .4s;max-width:480px;margin:0 auto;padding-bottom:60px}
+a{color:inherit;text-decoration:none}
+
+/* ── header ── */
+.hd{padding:28px 20px 16px;display:flex;align-items:center;justify-content:space-between}
+.hd-title{font-size:22px;font-weight:700;letter-spacing:-.3px}
+.hd-sub{font-size:12px;color:var(--muted);margin-top:2px}
+.theme-btn{width:36px;height:36px;border-radius:50%;border:1px solid var(--bdr);
+  background:var(--sur);display:flex;align-items:center;justify-content:center;
+  cursor:pointer;font-size:17px;box-shadow:var(--sh);flex-shrink:0}
+
+/* ── section ── */
+.sec{padding:0 16px;margin-bottom:8px}
+.sec-title{font-size:11px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;
+  color:var(--muted);padding:16px 4px 8px}
+
+/* ── countdown card ── */
+.cnt-card{background:linear-gradient(135deg,var(--accent) 0%,color-mix(in oklch,var(--accent) 70%,#1a1500) 100%);
+  border-radius:var(--r-lg);padding:22px 20px;color:#fff;box-shadow:0 6px 24px rgba(194,101,26,.35)}
+.cnt-label{font-size:12px;opacity:.85;font-weight:500;letter-spacing:.05em}
+.cnt-event{font-size:19px;font-weight:700;margin:4px 0 16px;line-height:1.3}
+.cnt-clock{display:flex;gap:10px;align-items:flex-end}
+.cnt-unit{text-align:center;min-width:52px}
+.cnt-num{font-size:36px;font-weight:800;line-height:1;font-variant-numeric:tabular-nums;
+  letter-spacing:-.02em}
+.cnt-seg{font-size:11px;opacity:.75;margin-top:3px}
+.cnt-sep{font-size:28px;font-weight:300;opacity:.5;padding-bottom:16px}
+.cnt-tz{font-size:11px;opacity:.65;margin-top:12px}
+.cnt-done{font-size:28px;font-weight:700;line-height:1.3}
+
+/* ── route svg card ── */
+.map-card{background:var(--sur);border-radius:var(--r-lg);padding:16px;box-shadow:var(--sh2);overflow:hidden}
+.map-card svg{width:100%;height:auto;display:block}
+
+/* ── confirmed bookings ── */
+.book-card{background:var(--sur);border-radius:var(--r-md);box-shadow:var(--sh);
+  margin-bottom:10px;overflow:hidden}
+.book-head{display:flex;align-items:center;gap:10px;padding:14px 16px}
+.book-icon{width:36px;height:36px;border-radius:var(--r-sm);display:flex;align-items:center;
+  justify-content:center;font-size:18px;flex-shrink:0}
+.book-icon.fly{background:#ede8f8;} [data-t="night"] .book-icon.fly{background:#1e1832}
+.book-icon.hotel{background:#e8f4ee;} [data-t="night"] .book-icon.hotel{background:#0f2018}
+.book-info{flex:1;min-width:0}
+.book-name{font-weight:600;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.book-meta{font-size:12px;color:var(--muted);margin-top:1px}
+.book-badge{font-size:11px;font-weight:600;padding:3px 8px;border-radius:20px;flex-shrink:0}
+.badge-ok{background:#e4f5ea;color:#1e7a3a} [data-t="night"] .badge-ok{background:#0f2518;color:#4fc97a}
+.badge-warn{background:#fef3e2;color:#b96000} [data-t="night"] .badge-warn{background:#261800;color:#f4a235}
+.book-body{border-top:1px solid var(--bdr);padding:12px 16px;display:flex;flex-wrap:wrap;gap:10px}
+.book-row{font-size:13px;color:var(--muted);display:flex;gap:4px;align-items:baseline}
+.book-row strong{color:var(--tx);font-weight:500}
+.book-addr{font-size:12px;color:var(--muted);padding:0 16px 12px;line-height:1.5}
+.addr-link{color:var(--accent);border-bottom:1px solid currentColor;opacity:.85}
+
+/* ── day timeline ── */
+.day-block{background:var(--sur);border-radius:var(--r-lg);box-shadow:var(--sh2);
+  margin-bottom:12px;overflow:hidden}
+.day-head{padding:16px 18px 14px;display:flex;align-items:center;gap:12px;cursor:pointer}
+.day-num{width:44px;height:44px;border-radius:12px;display:flex;align-items:center;
+  justify-content:center;font-size:14px;font-weight:800;flex-shrink:0;color:#fff}
+.day-num.d0,.day-num.d7{background:var(--fly)}
+.day-num.d1{background:var(--d1)}
+.day-num.d2{background:linear-gradient(135deg,var(--d1),var(--d2))}
+.day-num.d3{background:var(--d2)}
+.day-num.d4{background:linear-gradient(135deg,var(--d2),var(--d3))}
+.day-num.d5,.day-num.d6{background:var(--d3)}
+.day-info{flex:1}
+.day-date{font-size:13px;color:var(--muted);font-weight:500}
+.day-title{font-size:16px;font-weight:700;line-height:1.3;margin-top:1px}
+.day-toggle{color:var(--muted);font-size:20px;transition:transform .25s;flex-shrink:0}
+.day-toggle.open{transform:rotate(180deg)}
+.day-route-btn{margin:0 18px 14px;padding:10px 14px;border-radius:var(--r-sm);
+  background:var(--sur2);border:1px solid var(--bdr);display:flex;align-items:center;
+  justify-content:space-between;cursor:pointer;font-size:13px;font-weight:500;
+  color:var(--accent);transition:background .15s}
+.day-route-btn:active{background:var(--bdr)}
+.day-content{padding:0 18px}
+.tl-item{display:flex;gap:12px;padding:10px 0;border-top:1px solid var(--bdr)}
+.tl-item:first-child{border-top:none}
+.tl-time{font-size:12px;color:var(--muted);min-width:46px;padding-top:2px;
+  font-variant-numeric:tabular-nums;flex-shrink:0}
+.tl-body{flex:1;min-width:0}
+.tl-title{font-weight:600;font-size:14px;line-height:1.4}
+.tl-title a{border-bottom:1px solid color-mix(in oklch,var(--accent) 50%,transparent)}
+.tl-title a:hover{color:var(--accent)}
+.tl-desc{font-size:12px;color:var(--muted);margin-top:2px;line-height:1.5}
+.tl-cost{font-size:12px;color:var(--accent);margin-top:3px;font-weight:500}
+.tag{display:inline-block;font-size:10px;font-weight:600;padding:2px 6px;
+  border-radius:4px;margin-left:5px;vertical-align:middle}
+.tag-pre{background:#fef3e2;color:#b96000} [data-t="night"] .tag-pre{background:#261800;color:#f4a235}
+.tag-free{background:#e4f5ea;color:#1a7a35} [data-t="night"] .tag-free{background:#0a1f10;color:#4fc97a}
+.tag-warn{background:#fde8e8;color:#b92020} [data-t="night"] .tag-warn{background:#1f0808;color:#f07070}
+.tag-inc{background:#e8f0fd;color:#1a4baa} [data-t="night"] .tag-inc{background:#08142a;color:#6b9ff0}
+.pb{padding-bottom:14px}
+
+/* ── mini day map ── */
+.mini-map{padding:0 18px 14px}
+.mini-map svg{width:100%;height:auto;border-radius:var(--r-sm);background:var(--sur2)}
+.nav-link{display:block;margin:8px 0 0;padding:11px 14px;border-radius:var(--r-sm);
+  background:var(--accent);color:#fff;text-align:center;font-size:13px;font-weight:600;
+  box-shadow:0 2px 8px rgba(194,101,26,.3)}
+
+/* ── todos ── */
+.todo-list{background:var(--sur);border-radius:var(--r-lg);box-shadow:var(--sh2);padding:4px 0}
+.todo-grp-title{font-size:11px;font-weight:600;color:var(--muted);letter-spacing:.06em;
+  padding:14px 18px 4px}
+.todo-item{display:flex;gap:10px;align-items:flex-start;padding:10px 18px;
+  border-top:1px solid var(--bdr)}
+.todo-item:first-of-type{border-top:none}
+.todo-dot{width:7px;height:7px;border-radius:50%;margin-top:7px;flex-shrink:0}
+.dot-done{background:var(--d3)}
+.dot-urgent{background:#e03535}
+.dot-normal{background:var(--muted)}
+.todo-tx{font-size:13.5px;line-height:1.5}
+.todo-when{font-size:11px;color:var(--muted);margin-top:1px}
+.todo-done-tx{color:var(--muted);text-decoration:line-through}
+
+/* ── tips ── */
+.tips-list{background:var(--sur);border-radius:var(--r-lg);box-shadow:var(--sh2);padding:4px 0}
+.tip-item{display:flex;gap:12px;padding:12px 18px;border-top:1px solid var(--bdr)}
+.tip-item:first-child{border-top:none}
+.tip-icon{font-size:20px;flex-shrink:0;width:28px;text-align:center}
+.tip-body{flex:1}
+.tip-head{font-weight:600;font-size:14px}
+.tip-text{font-size:13px;color:var(--muted);margin-top:2px;line-height:1.55}
+
+/* ── footer ── */
+.foot{text-align:center;padding:28px 20px;font-size:12px;color:var(--muted)}
+</style>
+</head>
+<body>
+
+<!-- HEADER -->
+<div class="hd">
+  <div>
+    <div class="hd-title">俺们去哪玩 🏔️</div>
+    <div class="hd-sub">东北7日 · 沈阳→长白山→哈尔滨→珠海 · 2人</div>
+  </div>
+  <div class="theme-btn" id="themeBtn" onclick="toggleTheme()" title="切换昼夜"></div>
+</div>
+
+<!-- 1. 此刻关注 -->
+<div class="sec">
+  <div class="sec-title">此刻关注</div>
+  <div class="cnt-card" id="cntCard">
+    <div class="cnt-label">下一个行程事件 · 北京时间</div>
+    <div class="cnt-event" id="cntEvent">加载中…</div>
+    <div class="cnt-clock" id="cntClock">
+      <div class="cnt-unit"><div class="cnt-num" id="cD">--</div><div class="cnt-seg">天</div></div>
+      <div class="cnt-sep">:</div>
+      <div class="cnt-unit"><div class="cnt-num" id="cH">--</div><div class="cnt-seg">时</div></div>
+      <div class="cnt-sep">:</div>
+      <div class="cnt-unit"><div class="cnt-num" id="cM">--</div><div class="cnt-seg">分</div></div>
+      <div class="cnt-sep">:</div>
+      <div class="cnt-unit"><div class="cnt-num" id="cS">--</div><div class="cnt-seg">秒</div></div>
+    </div>
+    <div class="cnt-tz" id="cntTz">UTC+8 · 中国标准时间</div>
+  </div>
+</div>
+
+<!-- 2. 路线总览 -->
+<div class="sec">
+  <div class="sec-title">行程路线图</div>
+  <div class="map-card">
+    <svg viewBox="0 0 360 390" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <filter id="sketch" x="-5%" y="-5%" width="110%" height="110%">
+          <feTurbulence type="fractalNoise" baseFrequency="0.65" numOctaves="3" result="noise"/>
+          <feDisplacementMap in="SourceGraphic" in2="noise" scale="1.2" xChannelSelector="R" yChannelSelector="G"/>
+        </filter>
+      </defs>
+
+      <!-- 底色 -->
+      <rect width="360" height="390" rx="6" fill="none"/>
+
+      <!-- 图例 -->
+      <rect x="12" y="12" width="8" height="8" rx="2" fill="#7c5cbf" opacity=".9"/>
+      <text x="24" y="20" font-size="10" fill="currentColor" opacity=".6">航班</text>
+      <rect x="68" y="12" width="8" height="3" rx="1" fill="#3a7fc1"/>
+      <text x="80" y="20" font-size="10" fill="currentColor" opacity=".6">高铁</text>
+      <rect x="120" y="14" width="18" height="1" rx="0" fill="#999" stroke-dasharray="3 2"/>
+      <text x="142" y="20" font-size="10" fill="currentColor" opacity=".6">（虚线=航班）</text>
+
+      <!-- 飞 广州→沈阳 曲线 -->
+      <path d="M 100 348 C 40 260, 60 170, 148 182" 
+        stroke="#7c5cbf" stroke-width="2" stroke-dasharray="6 4" fill="none" 
+        stroke-linecap="round" filter="url(#sketch)" opacity=".8"/>
+      <!-- 箭头 -->
+      <polygon points="148,182 136,174 140,186" fill="#7c5cbf" opacity=".8"/>
+
+      <!-- 高铁 沈阳→长白山 -->
+      <path d="M 148 182 C 190 178, 220 168, 258 162"
+        stroke="#d4722a" stroke-width="3" fill="none" stroke-linecap="round" opacity=".9"/>
+      <polygon points="258,162 247,154 248,166" fill="#d4722a" opacity=".9"/>
+
+      <!-- 高铁 长白山→哈尔滨 -->
+      <path d="M 258 162 C 265 130, 240 100, 198 92"
+        stroke="#3a7fc1" stroke-width="3" fill="none" stroke-linecap="round" opacity=".9"/>
+      <polygon points="198,92 205,80 193,82" fill="#3a7fc1" opacity=".9"/>
+
+      <!-- 飞 哈尔滨→珠海 曲线 -->
+      <path d="M 198 92 C 150 160, 120 260, 100 348"
+        stroke="#7c5cbf" stroke-width="2" stroke-dasharray="6 4" fill="none"
+        stroke-linecap="round" filter="url(#sketch)" opacity=".6"/>
+
+      <!-- ● 广州/珠海 -->
+      <circle cx="100" cy="348" r="8" fill="#7c5cbf" opacity=".9"/>
+      <circle cx="100" cy="348" r="13" fill="none" stroke="#7c5cbf" stroke-width="1" opacity=".3"/>
+      <text x="118" y="345" font-size="12" font-weight="700" fill="currentColor">广州出发</text>
+      <text x="118" y="358" font-size="10" fill="currentColor" opacity=".6">珠海降落</text>
+
+      <!-- ● 沈阳 -->
+      <circle cx="148" cy="182" r="10" fill="#d4722a"/>
+      <circle cx="148" cy="182" r="15" fill="none" stroke="#d4722a" stroke-width="1.5" opacity=".3"/>
+      <text x="90" y="178" font-size="13" font-weight="700" fill="currentColor">沈阳</text>
+      <text x="88" y="192" font-size="10" fill="currentColor" opacity=".6">Day 0–1</text>
+
+      <!-- 长白山 途中线条装饰 -->
+      <circle cx="258" cy="162" r="10" fill="#3a7fc1"/>
+      <circle cx="258" cy="162" r="15" fill="none" stroke="#3a7fc1" stroke-width="1.5" opacity=".3"/>
+      <!-- 山峰小图 -->
+      <path d="M 250 148 L 258 136 L 266 148" stroke="#3a7fc1" stroke-width="1.5" fill="none" opacity=".8"/>
+      <text x="275" y="162" font-size="13" font-weight="700" fill="currentColor">长白山</text>
+      <text x="275" y="175" font-size="10" fill="currentColor" opacity=".6">Day 2–3</text>
+
+      <!-- ● 哈尔滨 -->
+      <circle cx="198" cy="92" r="10" fill="#2e9e5a"/>
+      <circle cx="198" cy="92" r="15" fill="none" stroke="#2e9e5a" stroke-width="1.5" opacity=".3"/>
+      <text x="156" y="80" font-size="13" font-weight="700" fill="currentColor">哈尔滨</text>
+      <text x="162" y="93" font-size="10" fill="currentColor" opacity=".6">Day 4–6</text>
+
+      <!-- 距离标注 -->
+      <text x="82" y="246" font-size="10" fill="#7c5cbf" opacity=".7" transform="rotate(-55,82,246)">✈ 1h45m</text>
+      <text x="195" y="175" font-size="10" fill="#d4722a" opacity=".8">🚄 2h</text>
+      <text x="246" y="122" font-size="10" fill="#3a7fc1" opacity=".8">🚄 4h</text>
+      <text x="118" y="300" font-size="10" fill="#7c5cbf" opacity=".7" transform="rotate(-75,118,300)">✈ 6.5h</text>
+
+      <!-- 日期标 -->
+      <text x="4" y="390" font-size="9" fill="currentColor" opacity=".35">12.22–12.29 · CST UTC+8</text>
+    </svg>
+  </div>
+</div>
+
+<!-- 3. 已确认预订 -->
+<div class="sec">
+  <div class="sec-title">已确认预订</div>
+
+  <!-- 航班1 -->
+  <div class="book-card">
+    <div class="book-head">
+      <div class="book-icon fly">✈️</div>
+      <div class="book-info">
+        <div class="book-name">广州白云 → 沈阳桃仙</div>
+        <div class="book-meta">12月22日 21:05 → 12月23日 00:50 · 南方航空</div>
+      </div>
+      <div class="book-badge badge-ok">已出票</div>
+    </div>
+    <div class="book-body">
+      <div class="book-row"><strong>时长</strong>约3h45m</div>
+      <div class="book-row"><strong>托运</strong>20kg/人含</div>
+      <div class="book-row"><strong>费用</strong>1956元/2人</div>
+      <div class="book-row"><strong>备注</strong>无免费退改</div>
+    </div>
+  </div>
+
+  <!-- 航班2 -->
+  <div class="book-card">
+    <div class="book-head">
+      <div class="book-icon fly">✈️</div>
+      <div class="book-info">
+        <div class="book-name">哈尔滨太平 → 珠海金湾</div>
+        <div class="book-meta">12月29日 06:35 → 13:10 · 海南航空（经停南昌）</div>
+      </div>
+      <div class="book-badge badge-ok">已出票</div>
+    </div>
+    <div class="book-body">
+      <div class="book-row"><strong>时长</strong>约6h35m</div>
+      <div class="book-row"><strong>托运</strong>20kg/人含</div>
+      <div class="book-row"><strong>费用</strong>2460元/2人</div>
+      <div class="book-row"><strong>备注</strong>无免费退改</div>
+    </div>
+  </div>
+
+  <!-- 晟恩酒店 -->
+  <div class="book-card">
+    <div class="book-head">
+      <div class="book-icon hotel">🏨</div>
+      <div class="book-info">
+        <div class="book-name">晟恩酒店（桃仙机场店）</div>
+        <div class="book-meta">12月23日 02:00 — 09:30 · 1晚</div>
+      </div>
+      <div class="book-badge badge-ok">已订</div>
+    </div>
+    <div class="book-addr">
+      <a class="addr-link" href="https://www.google.com/maps/search/?api=1&query=晟恩酒店+沈阳桃仙机场">
+        辽宁省沈阳市浑南区黄山村304国道龙云轮胎经销部对面 ↗
+      </a>
+      <br>免费退改截止：12月21日 20:00 · 73元/晚 · 酒店免费接机
+    </div>
+  </div>
+
+  <!-- W水漫 -->
+  <div class="book-card">
+    <div class="book-head">
+      <div class="book-icon hotel">♨️</div>
+      <div class="book-info">
+        <div class="book-name">W·水漫洗浴水疗</div>
+        <div class="book-meta">12月23日 14:00 — 12月24日 08:30 · 1晚</div>
+      </div>
+      <div class="book-badge badge-ok">已订</div>
+    </div>
+    <div class="book-addr">
+      <a class="addr-link" href="https://www.google.com/maps/search/?api=1&query=W水漫+沈阳">
+        沈阳 W·水漫（点击导航）↗
+      </a>
+      <br>339元/人 含：24h门票+搓澡套浴+河蟹自助晚餐+宵夜+早餐
+    </div>
+  </div>
+
+  <!-- 长白山万达 -->
+  <div class="book-card">
+    <div class="book-head">
+      <div class="book-icon hotel">🏔️</div>
+      <div class="book-info">
+        <div class="book-name">长白山万达 Momoland 酒店</div>
+        <div class="book-meta">12月24日 14:00 — 12月26日 12:00 · 2晚</div>
+      </div>
+      <div class="book-badge badge-ok">已订</div>
+    </div>
+    <div class="book-addr">
+      <a class="addr-link" href="https://www.google.com/maps/search/?api=1&query=长白山万达Momoland酒店">
+        吉林省白山市抚松县松江河镇长白山国际旅游度假区白云路87号 ↗
+      </a>
+      <br>899.95元/晚 · 免费退改截止：12月17日 22:00
+      <br>含权益：滑雪票+温泉+水乐园+戏雪乐园（每项各1次/间夜）
+      <br>⚠️ <strong>入住时交押金2000元/人</strong>（雪卡，可刷卡，退房退还）
+    </div>
+  </div>
+
+  <!-- 你好酒店 -->
+  <div class="book-card">
+    <div class="book-head">
+      <div class="book-icon hotel">🏨</div>
+      <div class="book-info">
+        <div class="book-name">你好酒店（哈尔滨西大直街工大店）</div>
+        <div class="book-meta">12月26日 18:00 — 12月28日 14:00 · 2晚</div>
+      </div>
+      <div class="book-badge badge-ok">已订</div>
+    </div>
+    <div class="book-addr">
+      <a class="addr-link" href="https://www.google.com/maps/search/?api=1&query=你好酒店哈尔滨西大直街工大店">
+        黑龙江省哈尔滨市南岗区通达街113号 ↗
+      </a>
+      <br>354.9元/2晚 · 免费退改截止：12月25日 22:00
+    </div>
+  </div>
+
+  <!-- 金馨宾馆 -->
+  <div class="book-card">
+    <div class="book-head">
+      <div class="book-icon hotel">🏨</div>
+      <div class="book-info">
+        <div class="book-name">金馨宾馆（哈尔滨太平机场店）</div>
+        <div class="book-meta">12月28日 — 12月29日 · 1晚</div>
+      </div>
+      <div class="book-badge badge-ok">已订</div>
+    </div>
+    <div class="book-addr">
+      <a class="addr-link" href="https://www.google.com/maps/search/?api=1&query=金馨宾馆+哈尔滨太平机场">
+        黑龙江哈尔滨道里区太平镇先富村双庙子屯 ↗
+      </a>
+      <br>95元/晚 · 免费退改截止：12月28日 18:00 · 步行可达机场
+    </div>
+  </div>
+</div>
+
+<!-- 4. 逐日行程 -->
+<div class="sec">
+  <div class="sec-title">逐日行程</div>
+
+  <!-- Day 0 -->
+  <div class="day-block">
+    <div class="day-head" onclick="toggleDay(0)">
+      <div class="day-num d0">D0</div>
+      <div class="day-info">
+        <div class="day-date">12月22日（周二）</div>
+        <div class="day-title">出发日 · 广州→沈阳 ✈️</div>
+      </div>
+      <div class="day-toggle" id="dt0">▾</div>
+    </div>
+    <div id="dc0" style="display:none">
+      <div class="day-route-btn" onclick="openNav('d0')">
+        🗺 今日路线 · 一键导航 ↗
+      </div>
+      <div class="day-content">
+        <div class="tl-item">
+          <div class="tl-time">21:05</div>
+          <div class="tl-body">
+            <div class="tl-title">✈️ 广州白云机场出发</div>
+            <div class="tl-desc">南方航空 · 记得提前2小时到达机场</div>
+            <div class="tl-cost">1956元/2人 · 托运20kg/人含</div>
+          </div>
+        </div>
+        <div class="tl-item">
+          <div class="tl-time">次日<br>00:50</div>
+          <div class="tl-body">
+            <div class="tl-title">🛬 沈阳桃仙机场落地</div>
+            <div class="tl-desc">酒店免费接机，联系晟恩酒店司机，约7分钟到店</div>
+          </div>
+        </div>
+        <div class="tl-item">
+          <div class="tl-time">02:00</div>
+          <div class="tl-body">
+            <div class="tl-title">
+              <a href="https://www.google.com/maps/search/?api=1&query=晟恩酒店+沈阳桃仙机场">晟恩酒店（桃仙机场店）</a> 入住休息
+            </div>
+            <div class="tl-desc">睡到08:00，约6小时</div>
+            <div class="tl-cost">73元/晚</div>
+          </div>
+        </div>
+        <div class="pb"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Day 1 -->
+  <div class="day-block">
+    <div class="day-head" onclick="toggleDay(1)">
+      <div class="day-num d1">D1</div>
+      <div class="day-info">
+        <div class="day-date">12月23日（周三）</div>
+        <div class="day-title">沈阳 · 市区游+W·水漫</div>
+      </div>
+      <div class="day-toggle" id="dt1">▾</div>
+    </div>
+    <div id="dc1" style="display:none">
+      <div class="day-route-btn" onclick="openNav('d1')">
+        🗺 今日路线 · 一键多点导航 ↗
+      </div>
+      <div class="day-content">
+        <div class="tl-item">
+          <div class="tl-time">07:30</div>
+          <div class="tl-body">
+            <div class="tl-title"><a href="https://www.google.com/maps/search/?api=1&query=小河沿早市+沈阳">小河沿早市</a> 吃早餐</div>
+            <div class="tl-desc">酒店打车，约27分钟 · 东北早市烟火气</div>
+            <div class="tl-cost">打车约30元</div>
+          </div>
+        </div>
+        <div class="tl-item">
+          <div class="tl-time">08:40</div>
+          <div class="tl-body">
+            <div class="tl-title"><a href="https://www.google.com/maps/search/?api=1&query=小南天主教堂+沈阳">小南天主教堂</a></div>
+            <div class="tl-desc">拍照打卡为主，外部参观免费</div>
+            <div class="tl-cost">打车约8元</div>
+          </div>
+        </div>
+        <div class="tl-item">
+          <div class="tl-time">09:00</div>
+          <div class="tl-body">
+            <div class="tl-title">
+              <a href="https://www.google.com/maps/search/?api=1&query=沈阳故宫博物院">沈阳故宫</a>
+              <span class="tag tag-pre">需提前订</span>
+            </div>
+            <div class="tl-desc">清朝入关前皇宫，满汉建筑风格。公众号购票，只能提前4天买（12.19起可购）</div>
+            <div class="tl-cost">套票88元/人（含帅府+金融博物馆）</div>
+          </div>
+        </div>
+        <div class="tl-item">
+          <div class="tl-time">10:30</div>
+          <div class="tl-body">
+            <div class="tl-title">
+              <a href="https://www.google.com/maps/search/?api=1&query=张学良旧居+沈阳">张学良旧居</a>
+              <span class="tag tag-pre">需提前订</span>
+            </div>
+            <div class="tl-desc">步行5分钟可到。公众号购票，提前5天可购（12.18起）。注意对比套票价格</div>
+          </div>
+        </div>
+        <div class="tl-item">
+          <div class="tl-time">11:30</div>
+          <div class="tl-body">
+            <div class="tl-title"><a href="https://www.google.com/maps/search/?api=1&query=中街步行街+沈阳">中街步行街</a> 逛吃</div>
+            <div class="tl-desc">中国第一条步行街，东北最繁华商业街</div>
+          </div>
+        </div>
+        <div class="tl-item">
+          <div class="tl-time">12:30</div>
+          <div class="tl-body">
+            <div class="tl-title"><a href="https://www.google.com/maps/search/?api=1&query=千里马烧烤总店+沈阳市妇婴">千里马烧烤（市妇婴店）</a> 午饭</div>
+            <div class="tl-desc">沈阳泥炉烤肉 · 步行约1公里</div>
+          </div>
+        </div>
+        <div class="tl-item">
+          <div class="tl-time">13:00</div>
+          <div class="tl-body">
+            <div class="tl-title"><a href="https://www.google.com/maps/search/?api=1&query=西塔朝鲜族风情街+沈阳">西塔朝鲜族风情街</a></div>
+            <div class="tl-desc">沈阳"小首尔"，逛街·打卡·尝小吃</div>
+            <div class="tl-cost">打车约12元</div>
+          </div>
+        </div>
+        <div class="tl-item">
+          <div class="tl-time">14:00</div>
+          <div class="tl-body">
+            <div class="tl-title"><a href="https://www.google.com/maps/search/?api=1&query=W水漫+沈阳">W·水漫</a> 入住</div>
+            <div class="tl-desc">24h洗浴+搓澡套浴+河蟹自助晚餐（11:00–21:30）+宵夜+早餐（07:00–09:00）</div>
+            <div class="tl-cost">339元/人，打车约15元</div>
+          </div>
+        </div>
+        <div class="pb"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Day 2 -->
+  <div class="day-block">
+    <div class="day-head" onclick="toggleDay(2)">
+      <div class="day-num d2">D2</div>
+      <div class="day-info">
+        <div class="day-date">12月24日（周四）圣诞平安夜</div>
+        <div class="day-title">沈阳→长白山 · 高铁+滑雪+温泉</div>
+      </div>
+      <div class="day-toggle" id="dt2">▾</div>
+    </div>
+    <div id="dc2" style="display:none">
+      <div class="day-route-btn" onclick="openNav('d2')">
+        🗺 今日路线 · 一键导航 ↗
+      </div>
+      <div class="day-content">
+        <div class="tl-item">
+          <div class="tl-time">07:30</div>
+          <div class="tl-body">
+            <div class="tl-title">W·水漫 吃早餐</div>
+            <div class="tl-desc">自助早餐 07:00–09:00</div>
+          </div>
+        </div>
+        <div class="tl-item">
+          <div class="tl-time">08:20</div>
+          <div class="tl-body">
+            <div class="tl-title"><a href="https://www.google.com/maps/search/?api=1&query=沈阳北站">沈阳北站</a> 出发</div>
+            <div class="tl-desc">打车约20分钟 · 建议08:20前出发留余量</div>
+            <div class="tl-cost">打车约20元</div>
+          </div>
+        </div>
+        <div class="tl-item">
+          <div class="tl-time">09:11</div>
+          <div class="tl-body">
+            <div class="tl-title">
+              🚄 高铁 沈阳北→长白山西
+              <span class="tag tag-pre">需抢票</span>
+            </div>
+            <div class="tl-desc">09:11–11:05，约2小时。12月10日10:00开售，尽快确认是否已购</div>
+            <div class="tl-cost">176元/人</div>
+          </div>
+        </div>
+        <div class="tl-item">
+          <div class="tl-time">11:05</div>
+          <div class="tl-body">
+            <div class="tl-title"><a href="https://www.google.com/maps/search/?api=1&query=长白山西站">长白山西站</a> 出站</div>
+            <div class="tl-desc">打车/酒店接驳巴士→万达度假区，约18分钟</div>
+            <div class="tl-cost">约35元</div>
+          </div>
+        </div>
+        <div class="tl-item">
+          <div class="tl-time">11:30</div>
+          <div class="tl-body">
+            <div class="tl-title">万达度假区吃午饭</div>
+          </div>
+        </div>
+        <div class="tl-item">
+          <div class="tl-time">12:30</div>
+          <div class="tl-body">
+            <div class="tl-title">寄存行李 · 准备滑雪装备</div>
+            <div class="tl-desc">前台交押金2000元/人办雪卡 · 领雪板+雪鞋+头盔（免费）· 租雪服约60元/天</div>
+          </div>
+        </div>
+        <div class="tl-item">
+          <div class="tl-time">13:30</div>
+          <div class="tl-body">
+            <div class="tl-title">
+              <a href="https://www.google.com/maps/search/?api=1&query=长白山万达滑雪场">🏂 滑雪 · 日场</a>
+            </div>
+            <div class="tl-desc">日场 08:30–16:30。注意：超过16:30自动消耗第二次权益。先在大厅机器上扫码激活当日雪卡</div>
+            <div class="tl-cost">含在酒店权益内</div>
+          </div>
+        </div>
+        <div class="tl-item">
+          <div class="tl-time">16:00</div>
+          <div class="tl-body">
+            <div class="tl-title">
+              <a href="https://www.google.com/maps/search/?api=1&query=长白山万达山顶缆车">🚡 山顶缆车观光</a>
+            </div>
+            <div class="tl-desc">坐缆车到山顶，远眺长白山全景，看日落，山顶有咖啡厅</div>
+            <div class="tl-cost">住客免费 · 末班17:30前</div>
+          </div>
+        </div>
+        <div class="tl-item">
+          <div class="tl-time">17:30</div>
+          <div class="tl-body">
+            <div class="tl-title">回房间休息整理 · 吃晚饭</div>
+          </div>
+        </div>
+        <div class="tl-item">
+          <div class="tl-time">19:30</div>
+          <div class="tl-body">
+            <div class="tl-title">
+              <a href="https://www.google.com/maps/search/?api=1&query=汉拿山温泉+长白山万达">♨️ 汉拿山温泉</a>
+              <span class="tag tag-inc">含权益</span>
+            </div>
+            <div class="tl-desc">营业 13:00–23:00（22:00截止入场）· 前台领凭证单 · 额外：更衣柜10元+备品费10元</div>
+          </div>
+        </div>
+        <div class="pb"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Day 3 -->
+  <div class="day-block">
+    <div class="day-head" onclick="toggleDay(3)">
+      <div class="day-num d3">D3</div>
+      <div class="day-info">
+        <div class="day-date">12月25日（周五）圣诞节</div>
+        <div class="day-title">长白山西坡 · 雾凇+天池+雪地摩托</div>
+      </div>
+      <div class="day-toggle" id="dt3">▾</div>
+    </div>
+    <div id="dc3" style="display:none">
+      <div class="day-route-btn" onclick="openNav('d3')">
+        🗺 今日路线 · 一键导航 ↗
+      </div>
+      <div class="day-content">
+        <div class="tl-item">
+          <div class="tl-time">06:00</div>
+          <div class="tl-body">
+            <div class="tl-title">
+              <a href="https://www.google.com/maps/search/?api=1&query=长白山小沙河雾凇漂流">🌫 小沙河雾凇漂流</a>
+              <span class="tag tag-pre">需提前订</span>
+            </div>
+            <div class="tl-desc">开放 06:00–15:30，越早越好，雾凇最美在早晨</div>
+            <div class="tl-cost">88元/人（含万达→漂流地往返包车）</div>
+          </div>
+        </div>
+        <div class="tl-item">
+          <div class="tl-time">09:00</div>
+          <div class="tl-body">
+            <div class="tl-title">
+              <a href="https://www.google.com/maps/search/?api=1&query=长白山天池西坡景区">🏔️ 长白山西坡天池</a>
+              <span class="tag tag-pre">需12.19 18:00抢票</span>
+              <span class="tag tag-warn">开放率仅10–38%</span>
+            </div>
+            <div class="tl-desc">冬季天池常因大风封闭，出发前3天持续关注"长白山"公众号每日公告。山顶 -20~-30℃，暖宝宝贴满全身，手机也要贴。冬季需购买雪地摩托票上山（无台阶路）</div>
+            <div class="tl-cost">门票+环保车+班线车 209元/人</div>
+          </div>
+        </div>
+        <div class="tl-item">
+          <div class="tl-time">15:00</div>
+          <div class="tl-body">
+            <div class="tl-title">
+              <a href="https://www.google.com/maps/search/?api=1&query=长白山西坡雪地摩托">🛷 落日雪地摩托</a>
+              <span class="tag tag-pre">需12.19后购票</span>
+            </div>
+            <div class="tl-desc">下午3点左右出发可看落日。先抢到天池票再买</div>
+            <div class="tl-cost">218元/人</div>
+          </div>
+        </div>
+        <div class="tl-item">
+          <div class="tl-time">17:30</div>
+          <div class="tl-body">
+            <div class="tl-title">回万达度假区 · 吃饭</div>
+          </div>
+        </div>
+        <div class="tl-item">
+          <div class="tl-time">19:00</div>
+          <div class="tl-body">
+            <div class="tl-title">
+              <a href="https://www.google.com/maps/search/?api=1&query=万达水乐园+长白山">💦 万达水乐园</a>
+              <span class="tag tag-inc">含权益</span>
+            </div>
+            <div class="tl-desc">室内恒温 · 营业13:00–19:00（17:00后大项目陆续关闭）· 更衣柜30元+备品20元</div>
+          </div>
+        </div>
+        <div class="tl-item">
+          <div class="tl-time">21:00</div>
+          <div class="tl-body">
+            <div class="tl-title">回房休息</div>
+            <div class="tl-desc">明天12:00退房，收拾行李</div>
+          </div>
+        </div>
+        <div class="tl-item">
+          <div class="tl-time" style="font-size:10px">备选<br>Plan B</div>
+          <div class="tl-body">
+            <div class="tl-title">天池关闭时：果松村 · 粉雪谷 · 锦江大峡谷 · 木屋村 · 松江河森林公园</div>
+            <div class="tl-desc">任选其中2–3个，同样值得</div>
+          </div>
+        </div>
+        <div class="pb"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Day 4 -->
+  <div class="day-block">
+    <div class="day-head" onclick="toggleDay(4)">
+      <div class="day-num d4">D4</div>
+      <div class="day-info">
+        <div class="day-date">12月26日（周六）</div>
+        <div class="day-title">长白山→哈尔滨 · 高铁+中央大街</div>
+      </div>
+      <div class="day-toggle" id="dt4">▾</div>
+    </div>
+    <div id="dc4" style="display:none">
+      <div class="day-route-btn" onclick="openNav('d4')">
+        🗺 今日路线 · 一键导航 ↗
+      </div>
+      <div class="day-content">
+        <div class="tl-item">
+          <div class="tl-time">08:30</div>
+          <div class="tl-body">
+            <div class="tl-title">🏂 滑雪 Day 2 · 情侣约拍</div>
+            <div class="tl-desc">日场 08:30–12:00前结束，别超时</div>
+            <div class="tl-cost">含权益</div>
+          </div>
+        </div>
+        <div class="tl-item">
+          <div class="tl-time">12:00</div>
+          <div class="tl-body">
+            <div class="tl-title">退房 · 打车去长白山西站</div>
+            <div class="tl-cost">约35元 · 约18分钟</div>
+          </div>
+        </div>
+        <div class="tl-item">
+          <div class="tl-time">12:53</div>
+          <div class="tl-body">
+            <div class="tl-title">
+              🚄 高铁 长白山西→哈尔滨西
+              <span class="tag tag-pre">需抢票</span>
+            </div>
+            <div class="tl-desc">12:53–16:54，约4小时。12月12日10:00开售，今天就要抢</div>
+            <div class="tl-cost">247元/人</div>
+          </div>
+        </div>
+        <div class="tl-item">
+          <div class="tl-time">16:54</div>
+          <div class="tl-body">
+            <div class="tl-title"><a href="https://www.google.com/maps/search/?api=1&query=哈尔滨西站">哈尔滨西站</a> 出站</div>
+            <div class="tl-desc">打车→你好酒店，约12分钟</div>
+            <div class="tl-cost">约11元</div>
+          </div>
+        </div>
+        <div class="tl-item">
+          <div class="tl-time">17:00</div>
+          <div class="tl-body">
+            <div class="tl-title"><a href="https://www.google.com/maps/search/?api=1&query=你好酒店哈尔滨西大直街工大店">你好酒店</a> Check-in</div>
+            <div class="tl-desc">放行李，简单休整</div>
+          </div>
+        </div>
+        <div class="tl-item">
+          <div class="tl-time">18:00</div>
+          <div class="tl-body">
+            <div class="tl-title"><a href="https://www.google.com/maps/search/?api=1&query=中央大街+哈尔滨">中央大街</a> 吃饭+逛街</div>
+            <div class="tl-desc">百年步行街，马迭尔冰棍必打卡</div>
+          </div>
+        </div>
+        <div class="tl-item">
+          <div class="tl-time">19:00</div>
+          <div class="tl-body">
+            <div class="tl-title">
+              <a href="https://www.google.com/maps/search/?api=1&query=圣索菲亚教堂+哈尔滨">圣索菲亚教堂</a> · 
+              <a href="https://www.google.com/maps/search/?api=1&query=中华巴洛克+哈尔滨">中华巴洛克</a>
+            </div>
+            <div class="tl-desc">拍照打卡，夜景漂亮</div>
+          </div>
+        </div>
+        <div class="tl-item">
+          <div class="tl-time">21:00</div>
+          <div class="tl-body">
+            <div class="tl-title">回酒店</div>
+            <div class="tl-desc">打车约10元·13分钟，或地铁约2元·37分钟</div>
+          </div>
+        </div>
+        <div class="pb"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Day 5 -->
+  <div class="day-block">
+    <div class="day-head" onclick="toggleDay(5)">
+      <div class="day-num d5">D5</div>
+      <div class="day-info">
+        <div class="day-date">12月27日（周日）</div>
+        <div class="day-title">哈尔滨全天 · 早市+徒步+约拍</div>
+      </div>
+      <div class="day-toggle" id="dt5">▾</div>
+    </div>
+    <div id="dc5" style="display:none">
+      <div class="day-route-btn" onclick="openNav('d5')">
+        🗺 今日路线 · 一键多点导航 ↗
+      </div>
+      <div class="day-content">
+        <div class="tl-item">
+          <div class="tl-time">06:00</div>
+          <div class="tl-body">
+            <div class="tl-title"><a href="https://www.google.com/maps/search/?api=1&query=红专街早市+哈尔滨">红专街早市</a></div>
+            <div class="tl-desc">本地人气早市，先吃饱暖身</div>
+          </div>
+        </div>
+        <div class="tl-item">
+          <div class="tl-time">07:00</div>
+          <div class="tl-body">
+            <div class="tl-title"><a href="https://www.google.com/maps/search/?api=1&query=中央大街+哈尔滨">中央大街</a></div>
+            <div class="tl-desc">步行约300m · 面包石路面+俄式老建筑</div>
+          </div>
+        </div>
+        <div class="tl-item">
+          <div class="tl-time">07:30</div>
+          <div class="tl-body">
+            <div class="tl-title"><a href="https://www.google.com/maps/search/?api=1&query=道里菜市场+哈尔滨">道里菜市场</a></div>
+            <div class="tl-desc">步行约400m · 熟食+点心+本地特产</div>
+          </div>
+        </div>
+        <div class="tl-item">
+          <div class="tl-time">08:00</div>
+          <div class="tl-body">
+            <div class="tl-title">
+              <a href="https://www.google.com/maps/search/?api=1&query=圣索菲亚教堂+哈尔滨">圣索菲亚教堂</a>
+              <span class="tag tag-pre">20元/人</span>
+            </div>
+            <div class="tl-desc">清晨人少，雪景配洋葱穹顶极好出片。步行约100m</div>
+          </div>
+        </div>
+        <div class="tl-item">
+          <div class="tl-time">08:30</div>
+          <div class="tl-body">
+            <div class="tl-title"><a href="https://www.google.com/maps/search/?api=1&query=兆麟公园+哈尔滨">兆麟公园</a></div>
+            <div class="tl-desc">冬季冰灯游园会，步行约100m</div>
+          </div>
+        </div>
+        <div class="tl-item">
+          <div class="tl-time">09:30</div>
+          <div class="tl-body">
+            <div class="tl-title"><a href="https://www.google.com/maps/search/?api=1&query=中华巴洛克+哈尔滨">中华巴洛克街区</a></div>
+            <div class="tl-desc">步行约2.1km · 中西合璧老建筑+老字号餐馆</div>
+          </div>
+        </div>
+        <div class="tl-item">
+          <div class="tl-time">10:00</div>
+          <div class="tl-body">
+            <div class="tl-title"><a href="https://www.google.com/maps/search/?api=1&query=中东铁路桥+哈尔滨">中东铁路桥</a></div>
+            <div class="tl-desc">步行约1.4km · 俯瞰冰封松花江 · 玻璃栈道</div>
+          </div>
+        </div>
+        <div class="tl-item">
+          <div class="tl-time">10:30</div>
+          <div class="tl-body">
+            <div class="tl-title"><a href="https://www.google.com/maps/search/?api=1&query=防洪纪念塔+哈尔滨">防洪纪念塔</a> · <a href="https://www.google.com/maps/search/?api=1&query=松花江冰雪嘉年华+哈尔滨">冰雪嘉年华</a></div>
+            <div class="tl-desc">步行约800m+200m · 江面冰雪乐园</div>
+          </div>
+        </div>
+        <div class="tl-item">
+          <div class="tl-time">12:00</div>
+          <div class="tl-body">
+            <div class="tl-title">吃午饭</div>
+            <div class="tl-desc">锅包肉·杀猪菜·地三鲜·铁锅炖，2人点3菜足够</div>
+          </div>
+        </div>
+        <div class="tl-item">
+          <div class="tl-time">13:00</div>
+          <div class="tl-body">
+            <div class="tl-title">情侣装造型约拍</div>
+            <div class="tl-desc">中央大街·索菲亚·老道外取景</div>
+          </div>
+        </div>
+        <div class="tl-item">
+          <div class="tl-time">16:30</div>
+          <div class="tl-body">
+            <div class="tl-title"><a href="https://www.google.com/maps/search/?api=1&query=群力音乐长廊+哈尔滨">群力音乐长廊</a> · 大雪人打卡</div>
+            <div class="tl-desc">拍照+吃饭+闲逛</div>
+          </div>
+        </div>
+        <div class="pb"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Day 6 -->
+  <div class="day-block">
+    <div class="day-head" onclick="toggleDay(6)">
+      <div class="day-num d6">D6</div>
+      <div class="day-info">
+        <div class="day-date">12月28日（周一）</div>
+        <div class="day-title">哈尔滨 · 太阳岛+冰雪大世界</div>
+      </div>
+      <div class="day-toggle" id="dt6">▾</div>
+    </div>
+    <div id="dc6" style="display:none">
+      <div class="day-route-btn" onclick="openNav('d6')">
+        🗺 今日路线 · 一键导航 ↗
+      </div>
+      <div class="day-content">
+        <div class="tl-item">
+          <div class="tl-time">09:30</div>
+          <div class="tl-body">
+            <div class="tl-title"><a href="https://www.google.com/maps/search/?api=1&query=红专街早市+哈尔滨">红专街早市</a> 吃早餐</div>
+          </div>
+        </div>
+        <div class="tl-item">
+          <div class="tl-time">10:30</div>
+          <div class="tl-body">
+            <div class="tl-title"><a href="https://www.google.com/maps/search/?api=1&query=松花江索道+哈尔滨">松花江索道缆车</a></div>
+            <div class="tl-desc">坐缆车过江，116元/2人单程，190元往返</div>
+          </div>
+        </div>
+        <div class="tl-item">
+          <div class="tl-time">11:00</div>
+          <div class="tl-body">
+            <div class="tl-title">
+              <a href="https://www.google.com/maps/search/?api=1&query=太阳岛钻石海+哈尔滨">太阳岛钻石海</a> · 
+              <a href="https://www.google.com/maps/search/?api=1&query=东北虎林园+哈尔滨">东北虎园</a>或<a href="https://www.google.com/maps/search/?api=1&query=极地公园+哈尔滨">极地公园</a>
+            </div>
+          </div>
+        </div>
+        <div class="tl-item">
+          <div class="tl-time">14:00</div>
+          <div class="tl-body">
+            <div class="tl-title">吃午饭 · 返回市区</div>
+            <div class="tl-desc">下午换机场附近酒店，14:00退出你好酒店，行李寄存或直接拖去新酒店</div>
+          </div>
+        </div>
+        <div class="tl-item">
+          <div class="tl-time">15:30</div>
+          <div class="tl-body">
+            <div class="tl-title">
+              <a href="https://www.google.com/maps/search/?api=1&query=哈尔滨冰雪大世界">❄️ 哈尔滨冰雪大世界 入园</a>
+              <span class="tag tag-pre">需提前购票</span>
+            </div>
+            <div class="tl-desc">世界最大冰雪主题乐园。下午进 = 白天冰雕 + 天黑灯光秀两种体验。园内比市区冷5–8℃，多贴暖宝宝。冰滑梯（24条·全长521m）和雪花摩天轮（120m高）排队久，入园先冲</div>
+            <div class="tl-cost">328元/人（官方小程序提前买更便宜）+ 园内约50元</div>
+          </div>
+        </div>
+        <div class="tl-item">
+          <div class="tl-time">21:30</div>
+          <div class="tl-body">
+            <div class="tl-title"><a href="https://www.google.com/maps/search/?api=1&query=金馨宾馆+哈尔滨太平机场">金馨宾馆（机场店）</a> 入住</div>
+            <div class="tl-desc">冰雪大世界→机场酒店，打车/地铁/机场巴士均可。早点休息，明天05:00出发</div>
+            <div class="tl-cost">95元/晚</div>
+          </div>
+        </div>
+        <div class="pb"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Day 7 -->
+  <div class="day-block">
+    <div class="day-head" onclick="toggleDay(7)">
+      <div class="day-num d7">D7</div>
+      <div class="day-info">
+        <div class="day-date">12月29日（周二）</div>
+        <div class="day-title">返程 · 哈尔滨→珠海 ✈️</div>
+      </div>
+      <div class="day-toggle" id="dt7">▾</div>
+    </div>
+    <div id="dc7" style="display:none">
+      <div class="day-content">
+        <div class="tl-item">
+          <div class="tl-time">05:00</div>
+          <div class="tl-body">
+            <div class="tl-title">酒店出发→哈尔滨太平机场</div>
+            <div class="tl-desc">步行约7分钟，或酒店叫车。早班机，提前1小时到机场</div>
+          </div>
+        </div>
+        <div class="tl-item">
+          <div class="tl-time">06:35</div>
+          <div class="tl-body">
+            <div class="tl-title">✈️ 哈尔滨→珠海（经停南昌）</div>
+            <div class="tl-desc">海南航空 · 06:35起飞，13:10落地珠海金湾机场</div>
+            <div class="tl-cost">2460元/2人 · 托运20kg/人含</div>
+          </div>
+        </div>
+        <div class="tl-item">
+          <div class="tl-time">13:10</div>
+          <div class="tl-body">
+            <div class="tl-title">🏠 珠海金湾机场落地</div>
+            <div class="tl-desc">买轻轨票→容桂，再开车回南海。晚上9点前到家</div>
+          </div>
+        </div>
+        <div class="pb"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 5. 待办清单 -->
+<div class="sec">
+  <div class="sec-title">待办清单</div>
+  <div class="todo-list">
+    <div class="todo-grp-title">🔴 紧急</div>
+    <div class="todo-item">
+      <div class="todo-dot dot-urgent"></div>
+      <div>
+        <div class="todo-tx">确认高铁票：沈阳北→长白山西（12.24 09:11）</div>
+        <div class="todo-when">12月10日 10:00开售 · 尽快确认是否已购</div>
+      </div>
+    </div>
+    <div class="todo-item">
+      <div class="todo-dot dot-urgent"></div>
+      <div>
+        <div class="todo-tx">抢高铁票：长白山西→哈尔滨西（12.26 12:53）</div>
+        <div class="todo-when">12月12日 10:00开售 · 今天！416元/2人</div>
+      </div>
+    </div>
+    <div class="todo-grp-title">🟡 本周内</div>
+    <div class="todo-item">
+      <div class="todo-dot dot-normal"></div>
+      <div>
+        <div class="todo-tx">沈阳故宫博物院购票（12.19 起可购，12.23用）</div>
+        <div class="todo-when">公众号购票，只能提前4天 · 88元/人套票</div>
+      </div>
+    </div>
+    <div class="todo-item">
+      <div class="todo-dot dot-normal"></div>
+      <div>
+        <div class="todo-tx">张学良旧居购票（12.18起可购，12.23用）</div>
+        <div class="todo-when">公众号购票，提前5天 · 注意对比套票价格</div>
+      </div>
+    </div>
+    <div class="todo-item">
+      <div class="todo-dot dot-normal"></div>
+      <div>
+        <div class="todo-tx">长白山天池（西坡）门票 + 雪地摩托票</div>
+        <div class="todo-when">12月19日 18:00 抢票 · 长白山公众号 · 209+218元/人</div>
+      </div>
+    </div>
+    <div class="todo-item">
+      <div class="todo-dot dot-normal"></div>
+      <div>
+        <div class="todo-tx">哈尔滨冰雪大世界门票</div>
+        <div class="todo-when">官方小程序提前购，比现场便宜 · 328元/人</div>
+      </div>
+    </div>
+    <div class="todo-item">
+      <div class="todo-dot dot-normal"></div>
+      <div>
+        <div class="todo-tx">圣索菲亚教堂门票</div>
+        <div class="todo-when">12.27 · 20元/人 · 现场购即可</div>
+      </div>
+    </div>
+    <div class="todo-grp-title">🟢 出发前</div>
+    <div class="todo-item">
+      <div class="todo-dot dot-normal"></div>
+      <div>
+        <div class="todo-tx">准备现金：雪卡押金2000元/人（入住万达时交）</div>
+        <div class="todo-when">退房时退还，刷卡应也可以，出发前确认</div>
+      </div>
+    </div>
+    <div class="todo-item">
+      <div class="todo-dot dot-normal"></div>
+      <div>
+        <div class="todo-tx">雪服租赁确认：2人2天，约60元/人·天</div>
+        <div class="todo-when">在万达酒店雪屋领取</div>
+      </div>
+    </div>
+    <div class="todo-item">
+      <div class="todo-dot dot-normal"></div>
+      <div>
+        <div class="todo-tx">检查行李：雪镜✅ 滑雪手套✅ 保暖内衣✅ 暖宝宝✅</div>
+        <div class="todo-when">按装备清单逐项核对</div>
+      </div>
+    </div>
+    <div class="todo-grp-title">✅ 已完成</div>
+    <div class="todo-item">
+      <div class="todo-dot dot-done"></div>
+      <div class="todo-tx todo-done-tx">广州白云→沈阳桃仙 机票</div>
+    </div>
+    <div class="todo-item">
+      <div class="todo-dot dot-done"></div>
+      <div class="todo-tx todo-done-tx">哈尔滨太平→珠海金湾 机票</div>
+    </div>
+    <div class="todo-item">
+      <div class="todo-dot dot-done"></div>
+      <div class="todo-tx todo-done-tx">晟恩酒店（沈阳机场）</div>
+    </div>
+    <div class="todo-item">
+      <div class="todo-dot dot-done"></div>
+      <div class="todo-tx todo-done-tx">W·水漫洗浴水疗</div>
+    </div>
+    <div class="todo-item">
+      <div class="todo-dot dot-done"></div>
+      <div class="todo-tx todo-done-tx">长白山万达 Momoland 酒店 · 2晚</div>
+    </div>
+    <div class="todo-item">
+      <div class="todo-dot dot-done"></div>
+      <div class="todo-tx todo-done-tx">你好酒店（哈尔滨工大店）· 2晚</div>
+    </div>
+    <div class="todo-item">
+      <div class="todo-dot dot-done"></div>
+      <div class="todo-tx todo-done-tx">金馨宾馆（哈尔滨机场店）· 1晚</div>
+    </div>
+  </div>
+</div>
+
+<!-- 6. 实用贴士 -->
+<div class="sec">
+  <div class="sec-title">实用贴士</div>
+  <div class="tips-list">
+    <div class="tip-item">
+      <div class="tip-icon">🏔️</div>
+      <div class="tip-body">
+        <div class="tip-head">天池开放要靠运气</div>
+        <div class="tip-text">12月开放率仅10–38%，出发前连续3天关注"长白山"公众号每日公告。没看到天池，其他景点同样震撼，别遗憾。</div>
+      </div>
+    </div>
+    <div class="tip-item">
+      <div class="tip-icon">🏂</div>
+      <div class="tip-body">
+        <div class="tip-head">滑雪权益注意超时</div>
+        <div class="tip-text">每次雪卡只能选日场（08:30–16:30）或夜场（16:40–21:30），超时自动消
